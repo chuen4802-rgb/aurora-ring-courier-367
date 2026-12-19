@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora Ring Courier — a dusk flight game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #10182e;
+    font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif; color: #f4ecd9; }
+  #gl, #hud { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #hud { pointer-events: none; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 18px; padding: 28px; text-align: center;
+    background: linear-gradient(180deg, rgba(16,20,44,.42), rgba(20,14,38,.68) 70%, rgba(10,10,24,.82));
+    backdrop-filter: blur(2px); z-index: 5; }
+  .hidden { display: none !important; }
+  .eyebrow { letter-spacing: .42em; font-size: 12px; font-weight: 700; color: #ffd98a; text-transform: uppercase; }
+  h1 { font-size: clamp(44px, 7.2vw, 88px); line-height: .98; font-weight: 800; letter-spacing: .01em;
+    background: linear-gradient(92deg, #fff3d6, #ffb35c 46%, #ff7e67 72%, #7de8c3);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 4px 22px rgba(255,150,80,.35)); }
+  .tagline { max-width: 720px; font-size: clamp(15px, 1.7vw, 19px); line-height: 1.55; color: #efe6d2; }
+  .cards { display: grid; grid-template-columns: repeat(5, minmax(150px, 208px)); gap: 14px; margin-top: 6px; }
+  @media (max-width: 980px) { .cards { grid-template-columns: repeat(2, minmax(150px, 220px)); } }
+  .card { text-align: left; cursor: pointer; border: 1px solid rgba(255,217,138,.35); border-radius: 16px;
+    padding: 16px 16px 14px; color: #f7efdc; background: linear-gradient(165deg, rgba(38,42,78,.88), rgba(22,20,48,.92));
+    box-shadow: 0 14px 34px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.14); transition: transform .16s, border-color .16s; }
+  .card:hover, .card:focus-visible { transform: translateY(-4px); border-color: #ffd98a; outline: none; }
+  .card .icon { font-size: 26px; line-height: 1; }
+  .card h2 { font-size: 18px; margin: 9px 0 6px; letter-spacing: .02em; }
+  .card p { font-size: 13px; line-height: 1.5; color: #d9d2bd; min-height: 58px; }
+  .card .meta { margin-top: 10px; font-size: 11px; font-weight: 700; letter-spacing: .14em; color: #8fe8c8; text-transform: uppercase; }
+  .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; max-width: 1020px;
+    font-size: 13px; color: #cfc7ae; }
+  .controls b { color: #ffe9b8; font-weight: 700; }
+  kbd { display: inline-block; padding: 1px 7px; border-radius: 6px; border: 1px solid rgba(255,233,184,.45);
+    border-bottom-width: 2px; background: rgba(20,22,44,.8); color: #fff3d6; font: 700 12px/1.5 inherit; }
+  .panel { width: min(560px, 92vw); border-radius: 20px; padding: 30px 34px;
+    background: linear-gradient(165deg, rgba(36,40,76,.94), rgba(18,18,42,.96));
+    border: 1px solid rgba(255,217,138,.4); box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+  .panel h2 { font-size: 34px; margin-bottom: 8px; }
+  .grade { font-size: 92px; font-weight: 900; line-height: 1; color: #ffd166;
+    text-shadow: 0 0 34px rgba(255,180,80,.65); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 26px; margin: 20px 0; text-align: left; font-size: 15px; }
+  .stats span { color: #bdb49a; } .stats strong { float: right; color: #fff3d6; }
+  .row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  button.action { cursor: pointer; border: 0; border-radius: 999px; padding: 13px 30px; font: 800 15px inherit;
+    color: #2a1a08; background: linear-gradient(92deg, #ffd98a, #ff9d5c); box-shadow: 0 10px 26px rgba(255,150,80,.4); }
+  button.action.ghost { color: #ffe9b8; background: rgba(255,255,255,.08); border: 1px solid rgba(255,233,184,.5); box-shadow: none; }
+  button.action:hover { filter: brightness(1.07); }
+  #toast { position: fixed; left: 50%; top: 12%; transform: translateX(-50%); z-index: 6; pointer-events: none;
+    font-size: clamp(20px, 3vw, 34px); font-weight: 800; letter-spacing: .04em; color: #fff3d6;
+    text-shadow: 0 2px 18px rgba(0,0,0,.65), 0 0 34px rgba(255,190,90,.55); opacity: 0; transition: opacity .25s; }
+  #toast.show { opacity: 1; }
+  #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 2;
+    background: radial-gradient(ellipse at center, transparent 58%, rgba(8,8,22,.42) 100%); }
+  #damageFlash { position: fixed; inset: 0; pointer-events: none; z-index: 3; opacity: 0;
+    background: radial-gradient(ellipse at center, transparent 46%, rgba(220,40,30,.55) 100%); }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="vignette"></div>
+<div id="damageFlash"></div>
+<canvas id="hud"></canvas>
+<div id="toast"></div>
+
+<section id="menu" class="screen">
+  <div class="eyebrow">Golden hour &middot; Aurora coast</div>
+  <h1>AURORA<br>RING COURIER</h1>
+  <p class="tagline">Thread the glowing courier rings over a dusk-lit coast, drop supplies to the
+    lighthouse town, and bring her home down the lit runway. Mind the stall, the fuel, and the mountains.</p>
+  <div class="cards" id="missionCards"></div>
+  <div class="controls">
+    <span><kbd>W</kbd>/<kbd>S</kbd> throttle</span><span><kbd>&uarr;</kbd><kbd>&darr;</kbd> pitch</span>
+    <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> roll</span><span><kbd>A</kbd>/<kbd>D</kbd> rudder</span>
+    <span><kbd>Mouse</kbd> steer</span><span><kbd>F</kbd> flaps</span><span><kbd>G</kbd> gear</span>
+    <span><kbd>B</kbd> brakes</span><span><kbd>Space</kbd> drop cargo</span><span><kbd>C</kbd> camera</span>
+    <span><kbd>M</kbd> mute</span><span><kbd>P</kbd> pause</span><span><kbd>R</kbd> restart</span>
+  </div>
+</section>
+
+<section id="pause" class="screen hidden">
+  <div class="panel">
+    <div class="eyebrow">Paused</div><h2>Hold short</h2>
+    <p class="tagline" style="margin:8px auto 4px">The aurora waits for no one — well, except now.</p>
+    <div class="row" style="margin-top:22px">
+      <button class="action" id="resumeBtn">Resume flight</button>
+      <button class="action ghost" id="restartBtn">Restart mission</button>
+      <button class="action ghost" id="quitBtn">Back to menu</button>
+    </div>
+  </div>
+</section>
+
+<section id="debrief" class="screen hidden">
+  <div class="panel">
+    <div class="eyebrow" id="debriefEyebrow">Mission complete</div>
+    <div class="grade" id="debriefGrade">S</div>
+    <h2 id="debriefTitle">Courier legend</h2>
+    <p class="tagline" id="debriefText" style="margin:0 auto"></p>
+    <div class="stats" id="debriefStats"></div>
+    <div class="row">
+      <button class="action" id="againBtn">Fly it again</button>
+      <button class="action ghost" id="menuBtn">Mission board</button>
+    </div>
+  </div>
+</section>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
